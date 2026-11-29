@@ -43,4 +43,9 @@ public class UrlController {
                 .location(URI.create(url))
                 .build();
     }
+
+    @GetMapping("/stats/{code}")
+    public StatsResponse stats(@PathVariable String code) {
+        return store.getStats(code);
+    }
 }

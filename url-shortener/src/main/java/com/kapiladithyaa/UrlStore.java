@@ -45,12 +45,30 @@ public class UrlStore {
         return code;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public String resolve(String code) {
 
-        return repository.findByCode(code)
+        String url = repository.findByCode(code)
                 .map(UrlMapping::getLongUrl)
                 .orElseThrow(() -> new CodeNotFoundException(code));
+
+        repository.incrementClicks(code);
+
+        return url;
+    }
+
+    @Transactional(readOnly = true)
+    public StatsResponse getStats(String code) {
+
+        UrlMapping mapping = repository.findByCode(code)
+                .orElseThrow(() -> new CodeNotFoundException(code));
+
+        return new StatsResponse(
+                mapping.getCode(),
+                mapping.getLongUrl(),
+                mapping.getCreatedAt(),
+                mapping.getClickCount()
+        );
     }
 
     private boolean isValidUrl(String url) {

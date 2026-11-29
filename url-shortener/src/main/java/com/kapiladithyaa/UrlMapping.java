@@ -27,6 +27,9 @@ public class UrlMapping {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
+    @Column(name = "click_count", nullable = false)
+    private long clickCount = 0;
+
     protected UrlMapping() {}
 
     public UrlMapping(String longUrl) {
@@ -51,5 +54,13 @@ public class UrlMapping {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public long getClickCount() {
+        return clickCount;
+    }
+
+    public void incrementClickCount() {
+        this.clickCount++;
     }
 }
