@@ -30,6 +30,9 @@ public class UrlMapping {
     @Column(name = "click_count", nullable = false)
     private long clickCount = 0;
 
+    @Column(name = "expires_at")
+    private Instant expiresAt;
+
     protected UrlMapping() {}
 
     public UrlMapping(String longUrl) {
@@ -62,5 +65,13 @@ public class UrlMapping {
 
     public void incrementClickCount() {
         this.clickCount++;
+    }
+
+    public Instant getExpiresAt() {
+        return expiresAt;
+    }
+
+    public void setExpiresAt(Instant expiresAt) {
+        this.expiresAt = expiresAt;
     }
 }

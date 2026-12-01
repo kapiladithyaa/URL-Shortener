@@ -1,6 +1,11 @@
 package com.kapiladithyaa;
 
 import java.net.URI;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -10,63 +15,139 @@ public class UrlStore {
 
     private final UrlMappingRepository repository;
 
+    private static final Pattern ALIAS_PATTERN =
+            Pattern.compile("^[a-zA-Z0-9_-]{3,30}$");
+
+    private static final Set<String> RESERVED =
+            Set.of("stats", "shorten", "h2-console", "error", "favicon");
+
     public UrlStore(UrlMappingRepository repository) {
         this.repository = repository;
     }
 
     @Transactional
     public String shorten(String longUrl) {
-
-        if (!isValidUrl(longUrl)) {
-            throw new IllegalArgumentException("Invalid URL: " + longUrl);
-        }
-
-        return repository.findByLongUrl(longUrl)
-                .map(UrlMapping::getCode)
-                .orElseGet(() -> create(longUrl));
+        return shorten(longUrl, null, null);
     }
 
-    private String create(String longUrl) {
+    @Transactional
+    public String shorten(
+            String longUrl,
+            String alias,
+            Integer expiresInDays) {
 
-        // First save: generates the database ID
-        UrlMapping saved = repository.saveAndFlush(
-                new UrlMapping(longUrl)
+        if (!isValidUrl(longUrl)) {
+            throw new IllegalArgumentException(
+                    "Invalid URL: " + longUrl
+            );
+        }
+
+        if (expiresInDays != null
+                && (expiresInDays < 1 || expiresInDays > 365)) {
+
+            throw new IllegalArgumentException(
+                    "expiresInDays must be between 1 and 365"
+            );
+        }
+
+        boolean hasAlias =
+                alias != null && !alias.isBlank();
+
+        if (hasAlias) {
+
+            validateAlias(alias);
+
+            if (repository.findByCode(alias).isPresent()) {
+                throw new AliasTakenException(alias);
+            }
+
+        } else if (expiresInDays == null) {
+
+            Optional<UrlMapping> existing =
+                    repository.findFirstByLongUrlAndExpiresAtIsNull(longUrl);
+
+            if (existing.isPresent()) {
+                return existing.get().getCode();
+            }
+        }
+
+        UrlMapping mapping = new UrlMapping(longUrl);
+
+        if (expiresInDays != null) {
+            mapping.setExpiresAt(
+                    Instant.now().plus(
+                            expiresInDays,
+                            ChronoUnit.DAYS
+                    )
+            );
+        }
+
+        if (hasAlias) {
+
+            mapping.setCode(alias);
+            repository.save(mapping);
+
+            return alias;
+        }
+
+        repository.save(mapping);
+
+        mapping.setCode(
+                Base62.encode(mapping.getId())
         );
 
-        // Generate the short code from the generated ID
-        String code = Base62.encode(saved.getId());
+        return mapping.getCode();
+    }
 
-        // Set the code
-        saved.setCode(code);
+    private void validateAlias(String alias) {
 
-        // Second save: explicitly persist the generated code
-        repository.saveAndFlush(saved);
+        if (!ALIAS_PATTERN.matcher(alias).matches()) {
 
-        return code;
+            throw new IllegalArgumentException(
+                    "Alias must be 3-30 characters: letters, digits, '-' or '_'"
+            );
+        }
+
+        if (RESERVED.contains(alias.toLowerCase())) {
+
+            throw new IllegalArgumentException(
+                    "Alias is reserved: " + alias
+            );
+        }
     }
 
     @Transactional
     public String resolve(String code) {
 
-        String url = repository.findByCode(code)
-                .map(UrlMapping::getLongUrl)
-                .orElseThrow(() -> new CodeNotFoundException(code));
+        UrlMapping mapping = repository.findByCode(code)
+                .orElseThrow(
+                        () -> new CodeNotFoundException(code)
+                );
+
+        if (mapping.getExpiresAt() != null
+                && mapping.getExpiresAt().isBefore(Instant.now())) {
+
+            throw new LinkExpiredException(code);
+        }
 
         repository.incrementClicks(code);
 
-        return url;
+        return mapping.getLongUrl();
     }
 
     @Transactional(readOnly = true)
     public StatsResponse getStats(String code) {
 
         UrlMapping mapping = repository.findByCode(code)
-                .orElseThrow(() -> new CodeNotFoundException(code));
+                .orElseThrow(
+                        () -> new CodeNotFoundException(code)
+                );
 
         return new StatsResponse(
                 mapping.getCode(),
                 mapping.getLongUrl(),
                 mapping.getCreatedAt(),
+                mapping.getExpiresAt(),
                 mapping.getClickCount()
         );
     }
@@ -74,13 +155,16 @@ public class UrlStore {
     private boolean isValidUrl(String url) {
 
         try {
+
             URI uri = new URI(url);
             String scheme = uri.getScheme();
 
             return uri.getHost() != null
-                    && ("http".equals(scheme) || "https".equals(scheme));
+                    && ("http".equals(scheme)
+                    || "https".equals(scheme));
 
         } catch (Exception e) {
+
             return false;
         }
     }

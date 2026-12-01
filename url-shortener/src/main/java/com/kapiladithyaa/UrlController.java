@@ -20,7 +20,10 @@ public class UrlController {
     public ResponseEntity<ShortenResponse> shorten(
             @RequestBody ShortenRequest request) {
 
-        String code = store.shorten(request.url());
+        String code = store.shorten(
+                request.url(),
+                request.customAlias(),
+                request.expiresInDays());
 
         String shortUrl = ServletUriComponentsBuilder
                 .fromCurrentContextPath()
@@ -33,7 +36,7 @@ public class UrlController {
                 .body(new ShortenResponse(code, shortUrl));
     }
 
-    @GetMapping("/{code:[0-9a-zA-Z]+}")
+    @GetMapping("/{code:[a-zA-Z0-9_-]+}")
     public ResponseEntity<Void> redirect(@PathVariable String code) {
 
         String url = store.resolve(code);

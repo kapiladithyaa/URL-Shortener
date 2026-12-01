@@ -11,7 +11,7 @@ public interface UrlMappingRepository extends JpaRepository<UrlMapping, Long> {
 
     Optional<UrlMapping> findByCode(String code);
 
-    Optional<UrlMapping> findByLongUrl(String longUrl);
+    Optional<UrlMapping> findFirstByLongUrlAndExpiresAtIsNull(String longUrl);
 
     @Modifying(clearAutomatically = true)
     @Query("UPDATE UrlMapping u SET u.clickCount = u.clickCount + 1 WHERE u.code = :code")
