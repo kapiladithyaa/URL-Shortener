@@ -2,6 +2,7 @@ package com.kapiladithyaa;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -14,6 +15,11 @@ class UrlStoreTest {
     @Autowired
     private UrlStore store;
 
+    @BeforeEach
+    void clearCache() {
+        store.clearCache();
+    }
+
     @Test
     void shortenReturnsCode() {
         String code = store.shorten("https://www.google.com");
@@ -21,8 +27,7 @@ class UrlStoreTest {
         assertNotNull(code);
         assertEquals(
                 "https://www.google.com",
-                store.resolve(code)
-        );
+                store.resolve(code));
     }
 
     @Test
@@ -47,28 +52,42 @@ class UrlStoreTest {
 
         assertEquals(
                 "https://github.com",
-                store.resolve(code)
-        );
+                store.resolve(code));
     }
 
     @Test
     void resolveUnknownCodeThrows() {
         assertThrows(
                 CodeNotFoundException.class,
-                () -> store.resolve("zzz")
-        );
+                () -> store.resolve("zzz"));
     }
 
     @Test
     void invalidUrlThrows() {
         assertThrows(
                 IllegalArgumentException.class,
-                () -> store.shorten("hello")
-        );
+                () -> store.shorten("hello"));
 
         assertThrows(
                 IllegalArgumentException.class,
-                () -> store.shorten("ftp://example.com")
-        );
+                () -> store.shorten("ftp://example.com"));
+    }
+
+    @Test
+    void secondResolveIsCacheHit() {
+
+        String code =
+                store.shorten("https://cache-test.example.com");
+
+        store.resolve(code);
+        store.resolve(code);
+
+        assertEquals(
+                1L,
+                store.cacheStats().get("hits"));
+
+        assertEquals(
+                1L,
+                store.cacheStats().get("misses"));
     }
 }

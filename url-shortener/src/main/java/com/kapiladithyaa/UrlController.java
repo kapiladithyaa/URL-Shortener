@@ -7,6 +7,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import java.util.Map;
+
 @RestController
 public class UrlController {
 
@@ -50,5 +52,10 @@ public class UrlController {
     @GetMapping("/stats/{code}")
     public StatsResponse stats(@PathVariable String code) {
         return store.getStats(code);
+    }
+
+    @GetMapping("/cache/stats")
+    public Map<String, Object> cacheStats() {
+        return store.cacheStats();
     }
 }

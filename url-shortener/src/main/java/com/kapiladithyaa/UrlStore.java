@@ -3,10 +3,12 @@ package com.kapiladithyaa;
 import java.net.URI;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,15 +16,27 @@ import org.springframework.transaction.annotation.Transactional;
 public class UrlStore {
 
     private final UrlMappingRepository repository;
+    private final LruCache<String, CachedLink> cache;
 
     private static final Pattern ALIAS_PATTERN =
             Pattern.compile("^[a-zA-Z0-9_-]{3,30}$");
 
     private static final Set<String> RESERVED =
-            Set.of("stats", "shorten", "h2-console", "error", "favicon");
+            Set.of(
+                    "stats",
+                    "shorten",
+                    "h2-console",
+                    "error",
+                    "favicon",
+                    "cache"
+            );
 
-    public UrlStore(UrlMappingRepository repository) {
+    public UrlStore(
+            UrlMappingRepository repository,
+            @Value("${cache.capacity:1000}") int cacheCapacity) {
+
         this.repository = repository;
+        this.cache = new LruCache<>(cacheCapacity);
     }
 
     @Transactional
@@ -119,20 +133,68 @@ public class UrlStore {
     @Transactional
     public String resolve(String code) {
 
+        // 1. Check cache first
+        CachedLink cached = cache.get(code);
+
+        if (cached != null) {
+
+            // 2. Check whether cached link has expired
+            if (isExpired(cached.expiresAt())) {
+                throw new LinkExpiredException(code);
+            }
+
+            // 3. Update click count in database
+            repository.incrementClicks(code);
+
+            // 4. Return URL directly from cache
+            return cached.longUrl();
+        }
+
+        // 5. Cache miss → search database
         UrlMapping mapping = repository.findByCode(code)
                 .orElseThrow(
                         () -> new CodeNotFoundException(code)
                 );
 
-        if (mapping.getExpiresAt() != null
-                && mapping.getExpiresAt().isBefore(Instant.now())) {
-
+        // 6. Check whether database link has expired
+        if (isExpired(mapping.getExpiresAt())) {
             throw new LinkExpiredException(code);
         }
 
+        // 7. Store URL in cache
+        cache.put(
+                code,
+                new CachedLink(
+                        mapping.getLongUrl(),
+                        mapping.getExpiresAt()
+                )
+        );
+
+        // 8. Update click count
         repository.incrementClicks(code);
 
+        // 9. Return URL
         return mapping.getLongUrl();
+    }
+
+    private boolean isExpired(Instant expiresAt) {
+
+        return expiresAt != null
+                && expiresAt.isBefore(Instant.now());
+    }
+
+    public Map<String, Object> cacheStats() {
+
+        return Map.of(
+                "size", cache.size(),
+                "hits", cache.getHits(),
+                "misses", cache.getMisses()
+        );
+    }
+
+    public void clearCache() {
+
+        cache.clear();
     }
 
     @Transactional(readOnly = true)
