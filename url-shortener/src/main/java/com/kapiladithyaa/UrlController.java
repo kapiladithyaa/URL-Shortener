@@ -1,13 +1,13 @@
 package com.kapiladithyaa;
 
 import java.net.URI;
+import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
-
-import java.util.Map;
 
 @RestController
 public class UrlController {
@@ -39,7 +39,8 @@ public class UrlController {
     }
 
     @GetMapping("/{code:[a-zA-Z0-9_-]+}")
-    public ResponseEntity<Void> redirect(@PathVariable String code) {
+    public ResponseEntity<Void> redirect(
+            @PathVariable String code) {
 
         String url = store.resolve(code);
 
@@ -50,12 +51,33 @@ public class UrlController {
     }
 
     @GetMapping("/stats/{code}")
-    public StatsResponse stats(@PathVariable String code) {
+    public StatsResponse stats(
+            @PathVariable String code) {
+
         return store.getStats(code);
     }
 
     @GetMapping("/cache/stats")
     public Map<String, Object> cacheStats() {
+
         return store.cacheStats();
+    }
+
+    @GetMapping("/dashboard/summary")
+    public Map<String, Object> dashboardSummary() {
+
+        return store.summary();
+    }
+
+    @GetMapping("/dashboard/links")
+    public List<LinkSummary> dashboardLinks() {
+
+        return store.recentLinks();
+    }
+
+    @GetMapping("/dashboard/top")
+    public List<LinkSummary> dashboardTop() {
+
+        return store.topLinks();
     }
 }

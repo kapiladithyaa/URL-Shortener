@@ -3,6 +3,8 @@ package com.kapiladithyaa;
 import java.net.URI;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -28,7 +30,9 @@ public class UrlStore {
                     "h2-console",
                     "error",
                     "favicon",
-                    "cache"
+                    "cache",
+                    "dashboard",
+                    "index.html"
             );
 
     public UrlStore(
@@ -211,6 +215,60 @@ public class UrlStore {
                 mapping.getCreatedAt(),
                 mapping.getExpiresAt(),
                 mapping.getClickCount()
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public List<LinkSummary> recentLinks() {
+
+        return repository
+                .findTop50ByOrderByCreatedAtDesc()
+                .stream()
+                .map(this::toSummary)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<LinkSummary> topLinks() {
+
+        return repository
+                .findTop5ByOrderByClickCountDesc()
+                .stream()
+                .map(this::toSummary)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> summary() {
+
+        Map<String, Object> m =
+                new LinkedHashMap<>();
+
+        m.put("totalLinks", repository.count());
+
+        m.put(
+                "activeLinks",
+                repository.countActive(Instant.now())
+        );
+
+        m.put(
+                "totalClicks",
+                repository.totalClicks()
+        );
+
+        m.put("cache", cacheStats());
+
+        return m;
+    }
+
+    private LinkSummary toSummary(UrlMapping m) {
+
+        return new LinkSummary(
+                m.getCode(),
+                m.getLongUrl(),
+                m.getCreatedAt(),
+                m.getExpiresAt(),
+                m.getClickCount()
         );
     }
 
