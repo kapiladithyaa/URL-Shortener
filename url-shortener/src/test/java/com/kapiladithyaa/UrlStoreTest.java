@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
+import java.time.Instant;
 
 @SpringBootTest
 @Transactional
@@ -14,6 +15,9 @@ class UrlStoreTest {
 
     @Autowired
     private UrlStore store;
+
+    @Autowired
+    private UrlMappingRepository repository;
 
     @BeforeEach
     void clearCache() {
@@ -76,8 +80,7 @@ class UrlStoreTest {
     @Test
     void secondResolveIsCacheHit() {
 
-        String code =
-                store.shorten("https://cache-test.example.com");
+        String code = store.shorten("https://cache-test.example.com");
 
         store.resolve(code);
         store.resolve(code);
@@ -89,5 +92,29 @@ class UrlStoreTest {
         assertEquals(
                 1L,
                 store.cacheStats().get("misses"));
+    }
+
+    @Test
+    void expiredLinkThrowsException() {
+
+        String code = store.shorten(
+                "https://example.com",
+                null,
+                1);
+
+        UrlMapping mapping = repository.findByCode(code)
+                .orElseThrow();
+
+        // Set expiry time to the past
+        mapping.setExpiresAt(Instant.now().minusSeconds(60));
+
+        repository.saveAndFlush(mapping);
+
+        // Remove cached data to force a database lookup
+        store.clearCache();
+
+        assertThrows(
+                LinkExpiredException.class,
+                () -> store.resolve(code));
     }
 }

@@ -40,7 +40,7 @@ public class UrlController {
 
     @GetMapping("/{code:[a-zA-Z0-9_-]+}")
     public ResponseEntity<Void> redirect(
-            @PathVariable String code) {
+            @PathVariable("code") String code) {
 
         String url = store.resolve(code);
 
@@ -52,7 +52,7 @@ public class UrlController {
 
     @GetMapping("/stats/{code}")
     public StatsResponse stats(
-            @PathVariable String code) {
+            @PathVariable("code") String code) {
 
         return store.getStats(code);
     }
